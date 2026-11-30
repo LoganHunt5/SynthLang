@@ -44,8 +44,8 @@ def patched_config(info: dict) -> str:
     if stats:
         cfg["audio"]["stats_path"] = str(cfg_path.parent / "scale_stats.npy")
 
-    # Override the text cleaner at load time
-    cfg["text_cleaner"] = "multilingual_cleaners"
+    if cfg.get("text_cleaner") == "multilingual_phoneme_cleaners":
+        cfg["text_cleaner"] = "multilingual_cleaners"
 
     out = Path(tempfile.gettempdir()) / f"{cfg_path.parent.name}.runtime.json"
     out.write_text(json.dumps(cfg, indent=2), encoding="utf-8")

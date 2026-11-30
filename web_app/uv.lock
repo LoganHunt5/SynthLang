@@ -8,7 +8,7 @@ resolution-markers = [
 
 [manifest]
 overrides = [
-    { name = "gruut", specifier = "==2.2.3" },
+    { name = "gruut", extras = ["es"], specifier = "==2.2.3" },
     { name = "spacy", specifier = ">=3,<4" },
 ]
 
@@ -799,6 +799,11 @@ dependencies = [
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f8/8e/8b21ff551baf7b9c4e9c38e8d0be9c853a84bfd30881b1d3afa815379c3c/gruut-2.2.3.tar.gz", hash = "sha256:8d393d5e152c1aeae62798e3c8c4cbb8a528c32fd012640db5db31194cdac6f5", size = 73533, upload-time = "2022-03-17T18:35:03.068Z" }
 
+[package.optional-dependencies]
+es = [
+    { name = "gruut-lang-es" },
+]
+
 [[package]]
 name = "gruut-ipa"
 version = "0.13.0"
@@ -810,6 +815,12 @@ name = "gruut-lang-en"
 version = "2.0.1"
 source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/a4/e3/22748996c573c6a7d5326ef0292956afac089c73f14e3dfee0a94661e631/gruut_lang_en-2.0.1.tar.gz", hash = "sha256:a3d748bca5b31bf89d26b00ba76809532187696ce3ddf76b35889fe25f94ea30", size = 15275367, upload-time = "2024-07-03T15:41:06.749Z" }
+
+[[package]]
+name = "gruut-lang-es"
+version = "2.0.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/44/ff/c45aa055988d327c3e1240451c0c35bfefe8f0ea6f92e4fd6192785f246d/gruut_lang_es-2.0.1.tar.gz", hash = "sha256:f872b373c512865097a89a8308c4ef99b958ae5bb9b006471bf00342f94182f3", size = 31404375, upload-time = "2024-07-03T15:41:09.334Z" }
 
 [[package]]
 name = "h11"
@@ -2360,7 +2371,7 @@ dependencies = [
     { name = "flask" },
     { name = "fsspec" },
     { name = "g2pkk" },
-    { name = "gruut" },
+    { name = "gruut", extra = ["es"] },
     { name = "hangul-romanize" },
     { name = "inflect" },
     { name = "jamo" },
