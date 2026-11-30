@@ -19,14 +19,16 @@ class TestRoutes(unittest.TestCase):
             response = self.client.get("/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("FastAPI + HTMX", response.text)
+        self.assertIn("<h1>Text-to-Speech Generator</h1>", response.text)
+        self.assertIn('<option value="en">En</option>', response.text)
 
     def test_home_page_handles_empty_registry(self):
         with patch("main.discover_models", return_value={}):
             response = self.client.get("/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("FastAPI + HTMX", response.text)
+        self.assertIn("<h1>Text-to-Speech Generator</h1>", response.text)
+        self.assertIn('<option value="">Select a language</option>', response.text)
 
     def test_language_route_returns_empty_list_for_unknown_language(self):
         with patch("main.discover_models", return_value={"en": {"small": {}}}):

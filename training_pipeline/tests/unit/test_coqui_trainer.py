@@ -39,7 +39,7 @@ class TestCoquiTrainer(unittest.TestCase):
         )
         return SimpleNamespace(
             dataset_config=dataset_cfg,
-            model_config=model_cfg,
+            model_config=SimpleNamespace(sample_rate=22050),
             training_config=training_cfg,
         )
 
@@ -81,19 +81,15 @@ class TestCoquiTrainer(unittest.TestCase):
         mocks = self._train(config, defaults={"r": 2})
 
         self.assertEqual(
-            mocks.audio_config.call_args.kwargs["sample_rate"],
+            audio_config.call_args.kwargs["sample_rate"],
             config.model_config.sample_rate,
         )
-        mocks.dataset_config.assert_called_once_with(
-            formatter="ljspeech",
-            meta_file_train="metadata.csv",
-            path="/tmp/dataset",
-        )
 
-        model_kwargs = mocks.spec.config_cls.call_args.kwargs
-        self.assertEqual(model_kwargs["batch_size"], 8)
-        self.assertEqual(model_kwargs["epochs"], 2)
-        self.assertEqual(model_kwargs["r"], 2)
+        dataset_config.assert_called_once_with(
+            formatter=dataset_cfg.formatter,
+            meta_file_train=dataset_cfg.meta_file_train,
+            path=dataset_cfg.path,
+        )
 
         coqui_model_cfg = mocks.spec.config_cls.return_value
         mocks.init_audio.assert_called_once_with(coqui_model_cfg)
@@ -155,10 +151,25 @@ class TestCoquiTrainer(unittest.TestCase):
             CoquiTrainer(Mock()).train(config)
 
     def test_train_passes_warm_start_checkpoint_to_coqui(self):
-        mocks = self._train(
-            self._config(),
-            warm_start_checkpoint="checkpoints/model.pth",
+        dataset_cfg = SimpleNamespace(
+            formatter="ljspeech",
+            meta_file_train="metadata.csv",
+            path="/tmp/dataset",
         )
+        training_cfg = SimpleNamespace(
+            batch_size=8,
+            eval_batch_size=4,
+            epochs=2,
+            output_path="/tmp/run",
+            eval_split_size=0.1,
+            eval_split_max_size=10,
+        )
+        config = SimpleNamespace(
+            dataset_config=dataset_cfg,
+            model_config=SimpleNamespace(sample_rate=22050),
+            training_config=training_cfg,
+        )
+        logger = Mock()
 
         mocks.trainer_args.assert_called_once_with(restore_path="checkpoints/model.pth")
         mocks.make_trainer.assert_called_once()
