@@ -15,6 +15,8 @@ checkpoint and checks the attention:
     uv run python scripts/check_alignment.py tmp/sss_finetune/<run>/
     uv run python scripts/check_alignment.py tmp/sss_finetune/<run>/ \
         --checkpoint tmp/sss-finetune-snapshot/best_model.pth --wav-dir tmp/align_wavs
+    uv run python scripts/check_alignment.py tmp/sss_finetune_lj/<run>/ \
+        --wav-dir tmp/align_wavs --vocoder tmp/lj_univnet
 
 Like synthesize.py, it only lets the model stop once attention reaches the end
 of the text (Coqui's own early-stop check is broken; --no-stop-guard to
@@ -34,7 +36,7 @@ from TTS.tts.configs.tacotron2_config import Tacotron2Config
 from TTS.tts.models.tacotron2 import Tacotron2
 from TTS.utils.audio import AudioProcessor
 
-from synthesize import _guard_stop
+from synthesize import _guard_stop, load_vocoder, mel_to_wav
 
 # The config's test sentences plus one that is not in the training data.
 DEFAULT_SENTENCES = [
@@ -66,7 +68,7 @@ def _checkpoints(run_dir: Path) -> list[Path]:
 
 
 def _score(model: Tacotron2, ap: AudioProcessor, text: str, r: int, args,
-           wav_path: Path | None) -> SentenceResult:
+           wav_path: Path | None, vocoder=None) -> SentenceResult:
     token_ids = model.tokenizer.text_to_ids(text)
     chars = [model.tokenizer.characters.id_to_char(i) for i in token_ids]
     n = len(token_ids)
@@ -96,7 +98,7 @@ def _score(model: Tacotron2, ap: AudioProcessor, text: str, r: int, args,
 
     if wav_path is not None:
         mel = outputs["model_outputs"][0].numpy()
-        ap.save_wav(ap.inv_melspectrogram(mel.T), str(wav_path))
+        ap.save_wav(mel_to_wav(mel, ap, vocoder), str(wav_path))
 
     return SentenceResult(text, n, seconds, chars[dwell_token], dwell_seconds,
                           reached_end, stopped, mean_peak, passed)
@@ -117,7 +119,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-sec-per-token", type=float, default=0.12,
                         help="Fail if the audio is longer than this per token.")
     parser.add_argument("--wav-dir", type=Path,
-                        help="Also write each synthesized sentence here (Griffin-Lim).")
+                        help="Also write each synthesized sentence here.")
+    parser.add_argument("--vocoder", type=Path,
+                        help="Coqui vocoder folder for --wav-dir audio. Default: Griffin-Lim.")
     parser.add_argument("--no-stop-guard", action="store_true")
     parser.add_argument("--stop-margin", type=int, default=2,
                         help="Allow stopping this many tokens before the end.")
@@ -132,6 +136,7 @@ def main(argv: list[str] | None = None) -> int:
     sentences = args.sentence or DEFAULT_SENTENCES
     if args.wav_dir:
         args.wav_dir.mkdir(parents=True, exist_ok=True)
+    vocoder = load_vocoder(args.vocoder, ap) if args.vocoder and args.wav_dir else None
 
     summary = []
     for path in args.checkpoint or _checkpoints(args.run_dir):
@@ -148,7 +153,7 @@ def main(argv: list[str] | None = None) -> int:
         results = []
         for i, text in enumerate(sentences, 1):
             wav = args.wav_dir / f"{path.stem}_{i}.wav" if args.wav_dir else None
-            res = _score(model, ap, text, r, args, wav)
+            res = _score(model, ap, text, r, args, wav, vocoder)
             results.append(res)
             label = text if len(text) <= 34 else text[:31] + "..."
             print(f"  {label:34s} {res.tokens:3d} {res.seconds:5.1f}s "
