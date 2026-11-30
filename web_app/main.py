@@ -18,19 +18,15 @@ import asyncio
 import time
 from contextlib import asynccontextmanager
 
-from TTS.utils.manage import ModelManager
 
 import numpy as np
 from scipy.io import wavfile
 from scipy.signal import lfilter
 
 import json
+import tempfile
 
 PREEMPHASIS = 0.0  # must match the Tacotron2's audio.preemphasis
-
-
-manager = ModelManager()
-vocoder_path, config_path, _ = manager.download_model("vocoder_models/en/ljspeech/hifigan_v2")
 
 BASE = Path(__file__).parent
 MODELS_DIR = BASE / "models"
@@ -38,17 +34,20 @@ AUDIO_DIR = BASE / "static" / "audio"
 AUDIO_DIR.mkdir(parents=True, exist_ok=True)
 
 VOCODER_DIR = BASE / "vocoder"
-USE_VOCODER = True
-
+USE_VOCODER = True 
 
 def patched_config(info: dict) -> str:
     cfg_path = Path(info["config_path"])
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+
     stats = cfg.get("audio", {}).get("stats_path")
     if stats:
-        local = cfg_path.parent / "scale_stats.npy"
-        cfg["audio"]["stats_path"] = str(local)
-    out = cfg_path.parent / "config.runtime.json"
+        cfg["audio"]["stats_path"] = str(cfg_path.parent / "scale_stats.npy")
+
+    # Override the text cleaner at load time
+    cfg["text_cleaner"] = "multilingual_cleaners"
+
+    out = Path(tempfile.gettempdir()) / f"{cfg_path.parent.name}.runtime.json"
     out.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     return str(out)
 
@@ -122,9 +121,9 @@ def get_synthesizer(info: dict) -> Synthesizer:
                 vocoder_config=info.get("vocoder_config_path"),
                 use_cuda=USE_CUDA,
             )
-            if synth.vocoder_model is not None:
+            """if synth.vocoder_model is not None:
                 orig_denorm = synth.tts_model.ap.denormalize
-                synth.tts_model.ap.denormalize = lambda S: orig_denorm(S) * math.log(10)
+                synth.tts_model.ap.denormalize = lambda S: orig_denorm(S) * math.log(10)"""
             _loaded[path] = (mtime, synth)
             return synth
         return cached[1]
@@ -161,7 +160,7 @@ class Generation(BaseModel):
     model: str = Field(min_length=1)
     prompt: str = Field(min_length=1, max_length=1000)
 
-AUDIO_TTL_SECONDS = 60
+AUDIO_TTL_SECONDS = 300 
 SWEEP_INTERVAL_SECONDS = 15
 
 def delete_old_audio() -> None:

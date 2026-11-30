@@ -1,22 +1,28 @@
-FROM ghcr.io/astral-sh/uv:python3.10-bookworm-slim
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential espeak-ng libsndfile1 \
-    && rm -rf /var/lib/apt/lists/*
-
-ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
-    UV_LINK_MODE=copy \
-    PATH="/opt/venv/bin:$PATH"
-
+FROM python:3.10-slim AS build
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+ENV UV_COMPILE_BYTECODE=0 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/venv UV_NO_CACHE=1
 WORKDIR /app
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-install-project --no-dev \
+ && find /venv -type d \( -name tests -o -name test -o -name __pycache__ \) -prune -exec rm -rf {} + \
+ && rm -rf /venv/lib/python3.10/site-packages/torch/include \
+           /venv/lib/python3.10/site-packages/torch/test \
+ && find /venv -name "*.pyc" -delete
 
-# 1. Install dependencies first (cached)
-COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --frozen --no-install-project
-
-# 2. ADD THIS LINE: Copy the rest of your app code into the image
-COPY . .
-
+FROM python:3.10-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends espeak-ng libsndfile1 \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=build /venv /venv
+ENV PATH=/venv/bin:$PATH \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    NUMBA_CACHE_DIR=/tmp/numba
+WORKDIR /app
+COPY main.py .
+COPY templates templates
+COPY static static
+RUN useradd -m app && chown -R app /app
+USER app
 EXPOSE 8000
-
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
