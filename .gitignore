@@ -1,3 +1,11 @@
 web_app/Data/*
+web_app/models/
 __pycache__/
+*.pyc
 .venv
+*.venv
+training_pipeline/tmp/*
+training_pipeline/logs/*
+*.wav
+*.mp3
+cloudflared*.exe
