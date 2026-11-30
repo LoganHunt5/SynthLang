@@ -1,0 +1,135 @@
+# Fine-tune Coqui's LJSpeech Tacotron2 (tacotron2-DDC_ph, English, phoneme
+# input) on the 88 minute Spanish subset of SSS_Output. Same experiment as
+# sss_spanish_finetune.yaml, but from a standard LJSpeech base model (no
+# forward attention, prenet dropout on) instead of ek1, and with a matching
+# neural vocoder (UnivNet) for listening.
+#
+# Expected layout (paths are relative to the training_pipeline directory):
+#   tmp/SSS_Output/*.wav               Spanish audio (22050 Hz mono)
+#   tmp/SSS_small_88min.txt            from scripts/make_small_subset.py --minutes 120
+#   tmp/lj_tacotron2_ddc_ph/           model_file.pth, config.json, scale_stats.npy from
+#     https://github.com/coqui-ai/TTS/releases/download/v0.6.1_models/tts_models--en--ljspeech--tacotron2-DDC_ph.zip
+#   tmp/lj_univnet/                    vocoder for synthesize.py --vocoder, from
+#     https://github.com/coqui-ai/TTS/releases/download/v0.6.1_models/vocoder_models--en--ljspeech--univnet_v2.zip
+
+backend: coqui
+
+training:
+  # Must match the batch size in model.params.gradual_training, which overrides it.
+  batch_size: 32
+  eval_batch_size: 32
+  # ~51 steps/epoch, so ~5,100 steps. Pick checkpoints with
+  # scripts/check_alignment.py, not best_model.
+  epochs: 100
+  # Constant 1e-4 for fine-tuning (the base model peaked at 1e-3 with Noam warmup).
+  learning_rate: 0.0001
+  # Own folder, so this run also gets its own phoneme cache: Coqui caches token
+  # IDs by file name only, and this model's symbol set differs from ek1's.
+  output_path: tmp/sss_finetune_lj
+  eval_split_size: 0.1
+  eval_split_max_size: 60
+  warm_start:
+    enabled: true
+    checkpoint_path: tmp/lj_tacotron2_ddc_ph/model_file.pth
+
+dataset:
+  # css10 reads "relative/audio.wav|text" lines relative to this folder.
+  path: tmp
+  formatter: css10
+  meta_file_train: SSS_small_88min.txt
+
+model:
+  type: tacotron2
+  sample_rate: 22050
+  params:
+    # --- Text: Spanish phonemes mapped onto the base model's IPA symbol set ---
+    phoneme_language: es
+    phonemizer: gruut
+    # The default cleaners expand numbers and abbreviations in English.
+    text_cleaner: multilingual_phoneme_cleaners
+    # The base model's exact symbol set (its config's "phonemes"). Order and
+    # size must match the checkpoint's text embedding. Covers every Spanish
+    # phoneme gruut produces except the tie bar, which is dropped.
+    characters:
+      characters_class: TTS.tts.utils.text.characters.IPAPhonemes
+      pad: _
+      eos: "~"
+      bos: ^
+      blank: null
+      characters: "iyɨʉɯuɪʏʊeøɘəɵɤoɛœɜɞʌɔæɐaɶɑɒᵻʘɓǀɗǃʄǂɠǁʛpbtdʈɖcɟkɡqɢʔɴŋɲɳnɱmʙrʀⱱɾɽɸβfvθðszʃʒʂʐçʝxɣχʁħʕhɦɬɮʋɹɻjɰlɭʎʟˈˌːˑʍwɥʜʢʡɕʑɺɧʲɚ˞ɫ"
+      punctuations: "!'(),-.:;? "
+      phonemes: null
+      is_unique: true
+      is_sorted: true
+
+    # --- Architecture: must match the base model so every layer loads ---
+    # Its layers are sized for r=6; it was last trained at r=2 (from step 100k,
+    # checkpoint at 150k). Same schedule trick as the ek1 config: the first
+    # entry equals r so the layers are sized for 6, the last entry sets r=2
+    # from step 0, and r never changes afterwards (a later change crashes
+    # Coqui's data loader). Keep the batch size equal to training.batch_size.
+    r: 6
+    gradual_training: [[0, 6, 32], [0, 2, 32]]
+    attention_type: original
+    location_attn: true
+    use_forward_attn: false
+    forward_attn_mask: false
+    attention_norm: sigmoid
+    windowing: false
+    transition_agent: false
+    prenet_type: original
+    # Dropout in the prenet keeps the decoder from just repeating its last
+    # frame (ek1 had none and stalled between words).
+    prenet_dropout: true
+    stopnet: true
+    separate_stopnet: true
+    double_decoder_consistency: false
+    bidirectional_decoder: false
+    memory_size: -1
+    max_decoder_steps: 1000
+
+    # --- Audio: the base model's spectrogram settings (also UnivNet's) ---
+    audio:
+      fft_size: 1024
+      win_length: 1024
+      hop_length: 256
+      num_mels: 80
+      preemphasis: 0.0
+      ref_level_db: 20
+      min_level_db: -100
+      power: 1.5
+      log_func: np.log10
+      mel_fmin: 50.0
+      mel_fmax: 7600.0
+      spec_gain: 1.0
+      stft_pad_mode: reflect
+      do_trim_silence: true
+      trim_db: 60
+      signal_norm: true
+      symmetric_norm: true
+      max_norm: 4.0
+      clip_norm: true
+      # Mean/variance normalization computed on LJSpeech. Fine-tuning keeps it
+      # so the decoder's output stays in the space it (and UnivNet) learned.
+      stats_path: tmp/lj_tacotron2_ddc_ph/scale_stats.npy
+
+    # --- Fine-tuning schedule and losses ---
+    lr_scheduler: null
+    # The base model's loss weights, so fine-tuning optimizes the same objective.
+    ga_alpha: 5.0
+    decoder_loss_alpha: 0.25
+    postnet_loss_alpha: 0.25
+    decoder_diff_spec_alpha: 0.25
+    postnet_diff_spec_alpha: 0.25
+    decoder_ssim_alpha: 0.25
+    postnet_ssim_alpha: 0.25
+    stopnet_pos_weight: 15.0
+    grad_clip: 1.0
+    run_name: sss_spanish_lj_ddc
+    target_loss: postnet_loss
+    save_step: 500
+    save_n_checkpoints: 10
+    test_sentences:
+      - "Hola, este es un modelo entrenado con muy pocos datos."
+      - "La prevalencia mundial estimada es muy alta en niños."
+      - "Wikipedia es una enciclopedia libre y colaborativa."
