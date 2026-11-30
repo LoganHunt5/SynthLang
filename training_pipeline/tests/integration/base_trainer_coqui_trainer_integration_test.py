@@ -2,7 +2,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch, sentinel
 
-from pipeline.coqui_trainer import CoquiTrainer
+from pipeline.coqui_trainer import COQUI_MODELS, CoquiModelSpec, CoquiTrainer
 from pipeline.trainer import Trainer
 
 
@@ -14,11 +14,12 @@ class TestBaseTrainerCoquiTrainerIntegration(unittest.TestCase):
                 meta_file_train="metadata.csv",
                 path="/tmp/dataset",
             ),
-            model_config=SimpleNamespace(sample_rate=22050),
+            model_config=SimpleNamespace(type="tacotron2", sample_rate=22050, params={}),
             training_config=SimpleNamespace(
                 batch_size=2,
                 eval_batch_size=2,
                 epochs=1,
+                learning_rate=0.001,
                 output_path="/tmp/output",
                 eval_split_size=0.1,
                 eval_split_max_size=10,
@@ -32,7 +33,8 @@ class TestBaseTrainerCoquiTrainerIntegration(unittest.TestCase):
         with (
             patch("pipeline.coqui_trainer.BaseAudioConfig"),
             patch("pipeline.coqui_trainer.BaseDatasetConfig"),
-            patch("pipeline.coqui_trainer.Tacotron2Config"),
+            patch.dict(COQUI_MODELS, {"tacotron2": CoquiModelSpec(
+                config_cls=Mock(name="config_cls"), model_cls=Mock(name="model_cls"))}),
             patch("pipeline.coqui_trainer.AudioProcessor.init_from_config"),
             patch(
                 "pipeline.coqui_trainer.TTSTokenizer.init_from_config",
@@ -42,7 +44,6 @@ class TestBaseTrainerCoquiTrainerIntegration(unittest.TestCase):
                 "pipeline.coqui_trainer.load_tts_samples",
                 return_value=([sentinel.train_sample], [sentinel.eval_sample]),
             ),
-            patch("pipeline.coqui_trainer.Tacotron2"),
             patch("pipeline.coqui_trainer.TrainerArgs") as trainer_args,
             patch("pipeline.coqui_trainer.CoquiTrainerClass") as coqui_trainer_class,
         ):
