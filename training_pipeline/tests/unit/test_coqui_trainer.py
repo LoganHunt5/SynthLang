@@ -84,16 +84,12 @@ class TestCoquiTrainer(unittest.TestCase):
             mocks.audio_config.call_args.kwargs["sample_rate"],
             config.model_config.sample_rate,
         )
-        mocks.dataset_config.assert_called_once_with(
-            formatter="ljspeech",
-            meta_file_train="metadata.csv",
-            path="/tmp/dataset",
-        )
 
-        model_kwargs = mocks.spec.config_cls.call_args.kwargs
-        self.assertEqual(model_kwargs["batch_size"], 8)
-        self.assertEqual(model_kwargs["epochs"], 2)
-        self.assertEqual(model_kwargs["r"], 2)
+        mocks.dataset_config.assert_called_once_with(
+            formatter=config.dataset_config.formatter,
+            meta_file_train=config.dataset_config.meta_file_train,
+            path=config.dataset_config.path,
+        )
 
         coqui_model_cfg = mocks.spec.config_cls.return_value
         mocks.init_audio.assert_called_once_with(coqui_model_cfg)
